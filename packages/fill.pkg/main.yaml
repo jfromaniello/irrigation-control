@@ -1,21 +1,9 @@
-esphome:
-  on_boot:
-    priority: 600
-    then:
-      - if:
-          condition:
-            binary_sensor.is_on: nivel_bajo
-          then:
-            - switch.turn_on: valve_fill
-          else:
-            - switch.turn_off: valve_fill
-
 binary_sensor:
   - platform: gpio
     pin:
-      number: GPIO19
+      number: GPIO5
       mode: INPUT_PULLUP
-      inverted: true
+      # inverted: true
     name: "Nivel Bajo"
     id: nivel_bajo
     on_state:
@@ -27,27 +15,5 @@ binary_sensor:
             - switch.turn_off: pump
 
             - script.execute:
-                id: close_valves
+                id: turn_off
                 exclude_valve: ""
-
-            - lambda: |-
-                id(process_cancelled) = true;
-                id(valve1_moving) = false;
-                id(valve2_moving) = false;
-                id(valve3_moving) = false;
-            - switch.turn_on: valve_fill
-          else:
-            - switch.turn_off: valve_fill
-
-switch:
-  - platform: gpio
-    pin:
-      number: GPIO25
-      inverted: true
-    name: "Válvula Llenado"
-    id: valve_fill
-    internal: true
-    on_turn_on:
-      - lambda: 'ESP_LOGD("valve_fill", "Iniciando llenado automático");'
-    on_turn_off:
-      - lambda: 'ESP_LOGD("valve_fill", "Llenado detenido");'

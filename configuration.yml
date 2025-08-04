@@ -1,5 +1,5 @@
 esphome:
-  name: poolcontrol
+  name: irrigationcontrol
   platform: ESP32
   board: esp32dev
 
@@ -13,7 +13,7 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   ap:
-    ssid: "PoolControl Fallback Hotspot"
+    ssid: "Irrigation Fallback Hotspot"
     password: !secret fallback_ap_password
 
 api:
@@ -24,29 +24,42 @@ ota:
   - platform: esphome
     password: !secret ota_key
 
-globals:
-  - id: process_cancelled
-    type: bool
-    restore_value: no
-    initial_value: "false"
+i2c:
+  sda: 21
+  scl: 22
+  scan: true
 
-sensor:
-  - platform: template
-    name: "Valve Movement Timer"
-    id: valve_timer
-    update_interval: never
-    accuracy_decimals: 1
+pcf8574:
+  - id: "pcf8574_hub"
+    address: 0x20 # Dirección I2C del PCF8574
+    pcf8575: false # Es un PCF8574 (no PCF8575)
+
+# globals:
+#   - id: process_cancelled
+#     type: bool
+#     restore_value: no
+#     initial_value: "false"
+
+# sensor:
+#   - platform: template
+#     name: "Valve Movement Timer"
+#     id: valve_timer
+#     update_interval: never
+#     accuracy_decimals: 1
 
 script:
-  - id: close_valves
+  - id: turn_off
     parameters:
       exclude_valve: string
     then:
       - lambda: |-
           std::vector<std::pair<std::string, switch_::Switch*>> valves = {
-            {"valve1", id(valve1)},
-            {"valve2", id(valve2)},
-            {"valve3", id(valve3)}
+            {"zone0_int", id(zone0_int)},
+            {"zone1_int", id(zone1_int)},
+            {"zone2_int", id(zone2_int)},
+            {"zone3_int", id(zone3_int)},
+            {"zone4_int", id(zone4_int)},
+            {"zone5_int", id(zone5_int)}
           };
 
           for (auto& valve : valves) {
@@ -60,36 +73,43 @@ packages:
   pump: !include
     file: packages/pump.pkg/main.yaml
 
-  display: !include
-    file: packages/display.pkg/main.yaml
+  #   display: !include
+  #     file: packages/display.pkg/main.yaml
 
-  valve1: !include
+  #   #VALVES
+  zone1: !include
     file: packages/valve.pkg/main.yaml
     vars:
-      valve_number: 1
-      pin_number: 26
-      button_pin_number: 4
-      valve_id: valve1
-      moving_id: valve1_moving
+      valve_id: 0
 
-  valve2: !include
+  zone2: !include
     file: packages/valve.pkg/main.yaml
     vars:
-      valve_number: 2
-      pin_number: 27
-      button_pin_number: 5
-      valve_id: valve2
-      moving_id: valve2_moving
+      valve_id: 1
 
-  valve3: !include
+  zone3: !include
     file: packages/valve.pkg/main.yaml
     vars:
-      valve_number: 3
-      pin_number: 13
-      button_pin_number: 15
-      valve_id: valve3
-      moving_id: valve3_moving
+      valve_id: 2
+
+  zone4: !include
+    file: packages/valve.pkg/main.yaml
+    vars:
+      valve_id: 3
+
+  zone5: !include
+    file: packages/valve.pkg/main.yaml
+    vars:
+      valve_id: 4
+
+  zone6: !include
+    file: packages/valve.pkg/main.yaml
+    vars:
+      valve_id: 5
+
+  #   #Package to manage the refill
+  main_valve: !include
+    file: packages/main_valve.pkg/main.yaml
 
   fill: !include
     file: packages/fill.pkg/main.yaml
-

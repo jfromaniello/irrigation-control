@@ -2,80 +2,46 @@ esphome:
   on_boot:
     priority: 600
     then:
-      - switch.turn_off: ${valve_id}
-
-globals:
-  - id: ${moving_id}
-    type: bool
-    restore_value: no
-    initial_value: "false"
-
-binary_sensor:
-  - platform: gpio
-    pin:
-      number: ${button_pin_number}
-      mode: INPUT_PULLUP
-      inverted: true
-    name: "Pulsador Válvula ${valve_number}"
-    id: button_valve_${valve_number}
-    on_press:
-      then:
-        if:
-          condition:
-            switch.is_off: ${valve_id}
-          then:
-            - switch.turn_on: ${valve_id}
-          else:
-            - switch.turn_off: ${valve_id}
+      - switch.turn_off: zone${valve_id}
+      - switch.turn_off: zone${valve_id}_int
 
 switch:
   - platform: gpio
+    id: zone${valve_id}_int
+    internal: true
+    restore_mode: ALWAYS_OFF
     pin:
-      number: ${pin_number}
+      pcf8574: pcf8574_hub
+      number: ${valve_id}
+      mode: OUTPUT
       inverted: true
-    name: "Válvula ${valve_number}"
-    id: ${valve_id}
-    on_turn_on:
-      then:
-        if:
-          condition:
-            binary_sensor.is_on: nivel_bajo
-          then:
-            - switch.turn_off: ${valve_id}
-          else:
-            # Apagamos todas las otras válvulas
-            - script.execute:
-                id: close_valves
-                exclude_valve: ${valve_id}
 
-            #apagamos la bomba
-            - switch.turn_off: pump
+  - platform: template
+    id: zone${valve_id}
+    name: Zona ${valve_id}
+    lambda: |-
+      return id(zone${valve_id}_int).state;
+    turn_on_action:
+      if:
+        condition:
+          binary_sensor.is_on: nivel_bajo
+        then:
+          - switch.turn_off: pump
+          - delay: 1s
+          - switch.turn_off: zone${valve_id}_int
+          - switch.turn_off: main_valve
+        else:
+          - switch.turn_on: main_valve
+          - switch.turn_on: zone${valve_id}_int
 
-            #inicializacion de vars
-            - lambda: |-
-                id(process_cancelled) = false;
-                id(${moving_id}) = true;
-                id(valve_timer).publish_state(0);
+          - script.execute:
+              id: turn_off
+              exclude_valve: zone${valve_id}_int
+          - delay: 1s
+          - switch.turn_on: pump
 
-            #bucle para esperar la apertura completa de la valvula
-            - while:
-                condition:
-                  and:
-                    - lambda: 'return !id(process_cancelled);'
-                    - lambda: "return id(valve_timer).state < 10;"
-                    - binary_sensor.is_off: nivel_bajo
-                then:
-                    - delay: 200ms
-                    - lambda: "id(valve_timer).publish_state(id(valve_timer).state + 0.2);"
-
-            #encendido de la bomba
-            - lambda: |-
-                id(${moving_id}) = false;
-                if (!id(process_cancelled) && !id(nivel_bajo).state) {
-                  id(pump).turn_on();
-                }
-
-    on_turn_off:
-      then:
-        - switch.turn_off: pump
-        - lambda: 'id(process_cancelled) = true;'
+    turn_off_action:
+      - switch.turn_off: pump
+      - delay: 1s
+      - switch.turn_off: zone${valve_id}_int
+      - switch.turn_off: main_valve

@@ -4,6 +4,16 @@ esphome:
     then:
       - switch.turn_off: pump
 
+globals:
+  - id: pump_issue_detected
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+substitutions:
+  min_power: "1900"
+  max_power: "2800"
+
 switch:
   - platform: gpio
     pin:
@@ -11,3 +21,66 @@ switch:
     name: "Bomba de Agua"
     id: pump
     internal: true
+
+uart:
+  rx_pin: GPIO16
+  tx_pin: GPIO17
+  baud_rate: 9600
+
+modbus:
+
+sensor:
+  - platform: pzemac
+    current:
+      name: "Pump Current"
+    voltage:
+      name: "Pump Voltage"
+    energy:
+      name: "Pump Energy"
+    power:
+      name: "Pump Power"
+      id: pump_power
+      on_value:
+        then:
+          - lambda: |-
+              float min_val = ${min_power};
+              float max_val = ${max_power};
+
+              static int out_of_range_count = 0;
+              static uint32_t pump_start_time = 0;
+
+              if (id(pump).state) {
+                if (pump_start_time == 0) {
+                  id(pump_issue_detected) = false;
+                  pump_start_time = millis();  // Record pump start time
+                  return;  // Exit early during first detection of pump running
+                }
+
+                // Check if we're still in the startup grace period (40 seconds)
+                if (millis() - pump_start_time < 40000) {
+                  ESP_LOGD("PZEM", "%d segundos desde el arranque, no se verifica potencia aún.", millis() - pump_start_time);
+                  return;  // Exit early during startup period
+                }
+
+                if (id(pump_power).state < min_val || id(pump_power).state > max_val) {
+                  out_of_range_count++;
+                  ESP_LOGW("PZEM", "⚠️ Potencia fuera de rango: %.2fW (contador: %d)", id(pump_power).state, out_of_range_count);
+
+                  if (out_of_range_count >= 3) {
+                    ESP_LOGW("PZEM", "⚠️ Apagando bomba después de 3 lecturas fuera de rango!");
+                    id(pump).turn_off();
+                    id(turn_off).execute("");
+                    id(pump_issue_detected) = true;
+                    out_of_range_count = 0;  // Reset counter
+                  }
+                } else {
+                  out_of_range_count = 0;  // Reset counter when power is within range
+                }
+              } else {
+                pump_start_time = 0;     // Reset start time when pump is off
+              }
+    frequency:
+      name: "Pump Frequency"
+    power_factor:
+      name: "Pump Power Factor"
+    update_interval: 15s

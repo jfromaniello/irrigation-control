@@ -1,0 +1,15 @@
+esphome:
+  on_boot:
+    priority: 600
+    then:
+      - switch.turn_off: main_valve
+
+switch:
+  - platform: gpio
+    id: main_valve
+    internal: true
+    restore_mode: ALWAYS_OFF
+    pin:
+      pcf8574: pcf8574_hub
+      number: 7
+      mode: OUTPUT
